@@ -26,3 +26,5 @@ https://polyhaven.com/a/sand_01
 https://polyhaven.com/a/bark_brown_01
 
 Фон двора создан генеративно. Звуки щелчка, поломки, касания и финиша синтезированы для прототипа. Движок Godot https://godotengine.org/license/
+
+[Утверждённые решения, визуальный ориентир и планы](docs/DESIGN.md)
