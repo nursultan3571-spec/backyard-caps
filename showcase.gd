@@ -1,43 +1,72 @@
 extends SceneTree
 var g
-var n=0
 func _initialize():run.call_deferred()
-func tick():
- g._process(.05)
- await process_frame
- n+=1
-func wait_frames(num):
- for f in num:await tick()
+func frames(num):
+ for f in num:
+  g._process(1./15)
+  await process_frame
+func click(key,x=0.,d=4.):
+ g.editor.click(g,key,g.cam.unproject_position(Vector3(x,0,-d)),0)
+func play(r):
+ var a=g.angle
+ g.finger=0
+ g.hold=1
+ for f in range(1,16):
+  g.angle=lerp(float(a),float(r[0]),smoothstep(0.,11.,float(f)))
+  g.elevation=r[1]*smoothstep(0.,11.,float(f))
+  g.power=max(0.,r[2]*f/15.-.044)
+  await frames(1)
+ g.power=r[2]
+ g.touch(1,Vector2.ZERO,false)
+ while g.stage=="moving":
+  for step in 18:
+   if g.stage=="moving":g.step(1./180)
+  await frames(1)
+ print(g.stage," ",g.caps[0].position)
+ await frames(7)
 func run():
  set_meta("demo",true)
- for level in 3:
-  set_meta("track",level)
+ for l in [0,1,2,4,3]:
+  set_meta("track",l)
   g=load("res://main.tscn").instantiate()
   root.add_child(g)
   g.set_process(false)
   g.set_physics_process(false)
-  await wait_frames(30 if level==0 else 19)
-  g.choose(0)
-  g.view()
-  await wait_frames(32)
-  g.view()
-  for r in [[[.54,0,0],[.79,0,.15]],[[.69,0,0],[.87,.38,0],[.72,-.24,.1]],[[.93,.112,0],[.69,0,0],[.8,.12,.05],[.63,-.52,.14],[.73,.45,.05]]][level]:
-   g.touch(0,Vector2(460,334),true)
-   var start=g.angle
-   g.hold=1
-   for f in range(1,22):
-    g.angle=lerp(float(start),float(r[1]),smoothstep(0.,16.,float(f)))
-    g.elevation=r[2]*smoothstep(0.,16.,float(f))
-    g.power=max(0.,r[0]*f/21.-.033)
-    await tick()
-   g.power=r[0]
-   g.touch(1,Vector2.ZERO,false)
-   while g.stage=="moving":
-    for step in 9:
-     if g.stage=="moving":g.step(1./180)
-    await tick()
-   print(n," ",g.stage," ",g.caps[0].position)
-   await wait_frames(21 if g.broken else 9)
-  await wait_frames(27)
+  g.track_color=l
+  await frames(24 if l==0 else 9)
+  if l==0:
+   g.editor.open(g)
+   await frames(12)
+   click("reset")
+   g.editor.focus=4.
+   click("zoom")
+   await frames(8)
+   click("list")
+   await frames(19)
+   click("tool0")
+   for x in [-.94,0.,.94]:
+    click("",x)
+    await frames(7)
+   click("tool29")
+   click("")
+   await frames(15)
+   click("tool28")
+   click("",0.,7.)
+   await frames(12)
+   click("test")
+   await frames(14)
+   await play([0.,0.,.79])
+   g.back_editor()
+   await frames(9)
+  else:
+   g.choose(l)
+   g.view()
+   await frames(14)
+   g.view()
+   await frames(9)
+   for r in preload("res://routes.gd").SHOTS[l]:
+    await play(r)
+    if l!=3:break
+   if l==3:await frames(26)
   g.free()
  quit()

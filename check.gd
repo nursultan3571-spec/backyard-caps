@@ -1,68 +1,84 @@
 extends SceneTree
-# Regression runs use the same three substeps per physics tick as the game.
-func _initialize():
- run.call_deferred()
-
+var g
+var errors=0
+func _initialize():run.call_deferred()
+func verify(ok,label):
+ if !ok:
+  push_error(label)
+  errors+=1
+func play(r):
+ g.angle=r[0]
+ g.elevation=r[1]
+ g.power=r[2]
+ g.shoot()
+ while g.stage=="moving":g.step(1./180)
+func click(k,p=Vector2.ZERO):
+ g.editor.click(g,k,p,0)
 func run():
  set_meta("demo",true)
- var routes=[
-  [[.54,0,0],[.79,0,.15]],
-  [[.69,0,0],[.87,.38,0],[.72,-.24,.1]],
-  [[.93,.112,0],[.69,0,0],[.8,.12,.05],[.63,-.52,.14],[.73,.45,.05]]
- ]
- for level in 3:
-  set_meta("track",level)
-  var g=load("res://main.tscn").instantiate()
+ for l in 5:
+  set_meta("track",l)
+  g=load("res://main.tscn").instantiate()
   root.add_child(g)
-  g.set_process(false)
-  g.set_physics_process(false)
-  g.choose(0)
-  g.ui.hits["fire"]=Rect2(1200,520,170,112)
-  g.touch(0,Vector2(400,300),true)
-  g.touch(1,Vector2(1250,570),true)
-  g._process(.6)
-  assert(g.power>.3)
-  g.touch(0,Vector2.ZERO,false)
-  g.touch(1,Vector2.ZERO,false)
-  assert(g.stage=="ready" and g.shots[0]==0)
-  g.view()
-  assert(g.standing)
-  g.view()
-  for r in routes[level]:
-   g.angle=0
-   g.elevation=0
-   g.touch(0,Vector2(400,300),true)
-   g.drag(0,Vector2(r[1]/.0025,-r[2]/.0021))
-   g.touch(1,Vector2(1250,570),true)
-   g._process(r[0]/.66)
-   g.touch(1,Vector2.ZERO,false)
-   assert(g.stage=="moving")
-   while g.stage=="moving":g.step(1./180)
-   if level==2 and g.shots[0]==1:
-    assert(g.broken and g.caps[0].position==g.start[0])
-  print("Track ",level+1, " ",g.stage," strokes ",g.shots)
-  assert(g.stage=="won")
-  if level==2:
-   g.stage="ready"
-   g.count_players=4
-   g.choose(0)
-   g.angle=.112
-   g.power=.93
-   g.shoot()
-   while g.stage=="moving":g.step(1./180)
-   assert(g.broken and g.turn==1)
-   for k in 4:assert(g.caps[k].position==g.start[k])
-   g.turn=0
-   g.angle=.112
-   g.power=.55
-   g.shoot()
-   var moved=false
-   while g.stage=="moving":
-    g.step(1./180)
-    if g.sticks[1].rotation.x!=0:moved=true
-   assert(moved and !g.broken and g.turn==1)
-   print("Multiplayer rollback and light contact OK")
-  g.queue_free()
-  await process_frame
- await create_timer(.8).timeout
- quit()
+  g.choose(l)
+  for r in preload("res://routes.gd").SHOTS[l]:
+   play(r)
+  print(l," ",g.stage," ",g.shots[0])
+  verify(g.stage=="won","finish "+str(l))
+  if l<4:g.free()
+ g.editor.open(g)
+ click("reset")
+ g._process(0)
+ var p=g.cam.unproject_position(Vector3(0,0,-4))
+ click("tool14")
+ click("",p)
+ click("pick")
+ click("",p)
+ g.drag(0,Vector2.ZERO,g.cam.unproject_position(Vector3(.8,0,-4)))
+ g.editor.release(g,0)
+ verify(abs(g.track.items[0][1]-.8)<.01,"drag")
+ click("undo")
+ verify(abs(g.track.items[0][1])<.01,"undo")
+ g.editor.slot=99
+ click("save")
+ click("reset")
+ click("load")
+ verify(g.track.items.size()==1,"load")
+ click("test")
+ play([0.,0.,.82])
+ g.back_editor()
+ verify(g.stage=="edit" and !g.testing,"return")
+ click("reset")
+ for x in [-.94,0.,.94]:g.track.place(0,x,4.)
+ g.track.place(29,0.,4.)
+ g.rebuild()
+ click("test")
+ play([0.,0.,.79])
+ print("Bridge exit ",g.caps[0].position)
+ verify(-g.caps[0].position.z>5.31,"bridge entry and exit")
+ g.back_editor()
+ click("reset")
+ for i in 34:g.track.place(i,0.,i+1.)
+ g.rebuild()
+ verify(g.props.active.size()==26,"catalog")
+ g.track.official(0)
+ g.rebuild()
+ g.count_players=4
+ for power in [.55,1.]:
+  g.choose(11)
+  var origin=g.caps[0].position
+  play([.185,0.,power])
+  print("power ",power," broken ",g.broken," ",g.caps[0].position)
+  verify(g.broken==(power==1.),"break threshold")
+  verify(!g.broken or origin==g.caps[0].position,"return to origin")
+  verify(g.turn==1,"next turn")
+ g.choose(1)
+ g.touch(0,Vector2(560,350),true)
+ g.touch(1,Vector2(1130,550),true)
+ g._process(.5)
+ g.touch(1,Vector2.ZERO,false)
+ verify(g.stage=="moving","touch")
+ g.free()
+ await create_timer(.55).timeout
+ print("Errors ",errors)
+ quit(errors)
